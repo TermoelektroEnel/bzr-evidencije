@@ -164,6 +164,32 @@ const OPREMA_NALAZ_BUCKET = 'oprema-strucni-nalazi';
 const OPREMA_NALAZ_SIGNED_URL_TTL = 300; // 5 minuta
 let trenutniOpremaNalazFile = null; // File objekat iz <input type="file">, otprema se tek pri submit-u forme
 
+// ---------- FAJLOVI SA PRIVATNOG STORAGE-A ----------
+// Signed URL važi kratko (TTL gore), pa se NE pravi unapred pri prikazu liste —
+// ranije je klik posle 5 minuta davao "InvalidJWT: exp claim timestamp check failed".
+// Link nosi samo bucket i putanju; svež signed URL se pravi tek na klik.
+function storageLinkHtml(bucket, path, tekst) {
+  return `<a href="#" class="storage-link" data-bucket="${escapeAttr(bucket)}" data-path="${escapeAttr(path)}">${escapeHtml(tekst)}</a>`;
+}
+document.addEventListener('click', async (e) => {
+  const a = e.target.closest('a.storage-link');
+  if (!a) return;
+  e.preventDefault();
+  // Tab se otvara odmah (dok traje klik), da ga pregledač ne blokira
+  const tab = window.open('', '_blank');
+  const { data, error } = await supabaseClient
+    .storage
+    .from(a.dataset.bucket)
+    .createSignedUrl(a.dataset.path, IZVESTAJ_SIGNED_URL_TTL);
+  if (error || !data) {
+    if (tab) tab.close();
+    alert('Fajl trenutno nije dostupan: ' + (error ? error.message : 'nepoznata greška'));
+    return;
+  }
+  if (tab) tab.location.href = data.signedUrl;
+  else window.location.href = data.signedUrl;
+});
+
 // ---------- STARI LOKALNI FAJLOVI (file:// linkovi u starim redovima) ----------
 
 // Vraća file:// URI nazad u putanju kakvu Windows Explorer razume (sa \ i bez file:///)
@@ -1546,23 +1572,11 @@ async function loadObrasci6(matBr) {
     return;
   }
 
-  // Bucket je privatan — za pregled/preuzimanje generiši kratkotrajni signed URL
-  const signedUrls = {};
-  await Promise.all(data.map(async (d) => {
-    const { data: signed } = await supabaseClient
-      .storage
-      .from(OBRAZAC6_BUCKET)
-      .createSignedUrl(d.storage_path, IZVESTAJ_SIGNED_URL_TTL);
-    if (signed) signedUrls[d.id] = signed.signedUrl;
-  }));
-
   els.obrasci6List.innerHTML = data.map((d) => `
     <div class="pregled-item">
       <div><strong>${formatDatumIso(d.datum_obuke)}</strong>${d.razlog_obuke ? ` — ${escapeHtml(d.razlog_obuke)}` : ''}</div>
       <div class="pregled-links">
-        ${signedUrls[d.id]
-          ? `<a href="${signedUrls[d.id]}" target="_blank" rel="noopener">${escapeHtml(d.naziv_fajla || 'Obrazac br. 6')}</a>`
-          : `<span class="info-msg">Link trenutno nije dostupan, osveži stranicu</span>`}
+        ${storageLinkHtml(OBRAZAC6_BUCKET, d.storage_path, d.naziv_fajla || 'Obrazac br. 6')}
       </div>
       <div class="pregled-actions">
         <button type="button" class="danger-link btn-obrisi-obrazac6" data-id="${d.id}" data-path="${escapeAttr(d.storage_path)}">Obriši</button>
@@ -1842,21 +1856,6 @@ async function loadPregledi(matBr) {
     return;
   }
 
-  // Za izveštaje koji su na Supabase Storage-u, generiši kratkotrajni signed URL
-  // za pregled/preuzimanje (bucket je privatan — nema javnog linka).
-  const signedUrls = {};
-  await Promise.all(
-    data
-      .filter((p) => p.izvestaj_storage_path)
-      .map(async (p) => {
-        const { data: signed } = await supabaseClient
-          .storage
-          .from(IZVESTAJ_BUCKET)
-          .createSignedUrl(p.izvestaj_storage_path, IZVESTAJ_SIGNED_URL_TTL);
-        if (signed) signedUrls[p.id] = signed.signedUrl;
-      })
-  );
-
   const rezultatClass = (r) => {
     if (r === 'sposoban') return 'rezultat-sposoban';
     if (r === 'nesposoban') return 'rezultat-nesposoban';
@@ -1879,11 +1878,7 @@ async function loadPregledi(matBr) {
       ${p.vazi_do ? `<div>Važi do: ${p.vazi_do}</div>` : ''}
       ${p.napomena ? `<div>Napomena: ${p.napomena}</div>` : ''}
       <div class="pregled-links">
-        ${p.izvestaj_storage_path ? (
-          signedUrls[p.id]
-            ? `<a href="${signedUrls[p.id]}" target="_blank" rel="noopener">Izveštaj o pregledu</a>`
-            : `<span class="info-msg">Izveštaj: link trenutno nije dostupan, osveži stranicu</span>`
-        ) : ''}
+        ${p.izvestaj_storage_path ? storageLinkHtml(IZVESTAJ_BUCKET, p.izvestaj_storage_path, 'Izveštaj o pregledu') : ''}
         ${(!p.izvestaj_storage_path && p.izvestaj_url) ? `
           <a href="${p.izvestaj_url}" target="_blank" rel="noopener">Izveštaj o pregledu (stari lokalni fajl)</a>
           <button type="button" class="link-btn btn-copy-path" data-path="${escapeAttr(fileUrlToWindowsPath(p.izvestaj_url))}">Kopiraj putanju</button>
@@ -2326,21 +2321,6 @@ async function loadOpremaPregledi(opremaId) {
     return;
   }
 
-  // Za nalaze koji su na Supabase Storage-u, generiši kratkotrajni signed URL
-  // za pregled/preuzimanje (bucket je privatan).
-  const signedUrls = {};
-  await Promise.all(
-    data
-      .filter((p) => p.strucni_nalaz_storage_path)
-      .map(async (p) => {
-        const { data: signed } = await supabaseClient
-          .storage
-          .from(OPREMA_NALAZ_BUCKET)
-          .createSignedUrl(p.strucni_nalaz_storage_path, OPREMA_NALAZ_SIGNED_URL_TTL);
-        if (signed) signedUrls[p.id] = signed.signedUrl;
-      })
-  );
-
   const danasIso = new Date().toISOString().slice(0, 10);
 
   els.opremaPregrediList.innerHTML = data.map((p) => {
@@ -2354,11 +2334,7 @@ async function loadOpremaPregledi(opremaId) {
       ${p.datum_sledeceg ? `<div>Sledeći pregled: ${escapeHtml(p.datum_sledeceg)}</div>` : ''}
       ${p.napomena ? `<div>Napomena: ${escapeHtml(p.napomena)}</div>` : ''}
       <div class="pregled-links">
-        ${p.strucni_nalaz_storage_path ? (
-          signedUrls[p.id]
-            ? `<a href="${signedUrls[p.id]}" target="_blank" rel="noopener">Stručni nalaz</a>`
-            : `<span class="info-msg">Nalaz: link trenutno nije dostupan, osveži stranicu</span>`
-        ) : ''}
+        ${p.strucni_nalaz_storage_path ? storageLinkHtml(OPREMA_NALAZ_BUCKET, p.strucni_nalaz_storage_path, 'Stručni nalaz') : ''}
         ${(!p.strucni_nalaz_storage_path && p.strucni_nalaz_arhiviran) ? `<span class="badge">Nalaz arhiviran lokalno</span>` : ''}
       </div>
       ${zaArhiviranje ? `
