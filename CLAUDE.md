@@ -38,6 +38,7 @@ Korisnik mora da postoji u oba projekta sa istom lozinkom, a u prisustvu mora im
 4. Obrazac 6 kao PDF, vizuelno usklađen sa Word verzijom, uključujući prelom tabele preko više strana (PR #4). Korisnik će javiti ako se kod nekog zaposlenog prelom opet pokvari.
 5. Oznaka i crven semafor kad je zaposleni na poslednjem lekarskom pregledu ocenjen kao „nije sposoban“ (PR #5, 2.11.).
 6. Tamni izgled (tamnoplava + signalno žuta) sa prekidačem ☀/🌙 (PR #6, 4.11.). Samo izgled, bez izmene funkcija.
+7. Linkovi na fajlove sa Storage-a (Obrazac 6, izveštaj o lekarskom pregledu, stručni nalaz opreme) prave svež signed URL tek na klik (`storageLinkHtml` + globalni klik na `a.storage-link`), 18.12. Ranije su pravljeni pri prikazu liste i posle 5 minuta davali „InvalidJWT: exp claim timestamp check failed“. Nove linkove na Storage praviti isto tako.
 
 ## Otvoreno
 
