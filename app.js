@@ -168,13 +168,31 @@ let trenutniOpremaNalazFile = null; // File objekat iz <input type="file">, otpr
 // Signed URL važi kratko (TTL gore), pa se NE pravi unapred pri prikazu liste —
 // ranije je klik posle 5 minuta davao "InvalidJWT: exp claim timestamp check failed".
 // Link nosi samo bucket i putanju; svež signed URL se pravi tek na klik.
-function storageLinkHtml(bucket, path, tekst) {
-  return `<a href="#" class="storage-link" data-bucket="${escapeAttr(bucket)}" data-path="${escapeAttr(path)}">${escapeHtml(tekst)}</a>`;
+// Ako je dat nazivFajla, fajl se preuzima pod tim imenom (u Storage-u se čuva pod
+// brojem, npr. 1797587416644.pdf) umesto da se otvori u novom tabu.
+function storageLinkHtml(bucket, path, tekst, nazivFajla) {
+  return `<a href="#" class="storage-link" data-bucket="${escapeAttr(bucket)}" data-path="${escapeAttr(path)}"${nazivFajla ? ` data-naziv="${escapeAttr(nazivFajla)}"` : ''}>${escapeHtml(tekst)}</a>`;
 }
 document.addEventListener('click', async (e) => {
   const a = e.target.closest('a.storage-link');
   if (!a) return;
   e.preventDefault();
+  if (a.dataset.naziv) {
+    const { data: blob, error } = await supabaseClient.storage.from(a.dataset.bucket).download(a.dataset.path);
+    if (error || !blob) {
+      alert('Fajl trenutno nije dostupan: ' + (error ? error.message : 'nepoznata greška'));
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = a.dataset.naziv;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return;
+  }
   // Tab se otvara odmah (dok traje klik), da ga pregledač ne blokira
   const tab = window.open('', '_blank');
   const { data, error } = await supabaseClient
@@ -1576,7 +1594,7 @@ async function loadObrasci6(matBr) {
     <div class="pregled-item">
       <div><strong>${formatDatumIso(d.datum_obuke)}</strong>${d.razlog_obuke ? ` — ${escapeHtml(d.razlog_obuke)}` : ''}</div>
       <div class="pregled-links">
-        ${storageLinkHtml(OBRAZAC6_BUCKET, d.storage_path, d.naziv_fajla || 'Obrazac br. 6')}
+        ${storageLinkHtml(OBRAZAC6_BUCKET, d.storage_path, d.naziv_fajla || 'Obrazac br. 6', d.naziv_fajla || ('Obrazac6_' + (d.datum_obuke || 'dokument') + '.' + (String(d.storage_path).split('.').pop() || 'pdf')))}
       </div>
       <div class="pregled-actions">
         <button type="button" class="danger-link btn-obrisi-obrazac6" data-id="${d.id}" data-path="${escapeAttr(d.storage_path)}">Obriši</button>
