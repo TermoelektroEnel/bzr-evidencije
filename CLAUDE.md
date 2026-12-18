@@ -15,6 +15,12 @@ Glavni fajlovi: `index.html`, `app.js` (sva logika, ~3000 linija), `config.js` (
 | `zahtev-za-nabavku` | `yalsccrxelnswxdekzsf` | Glavna baza. BZR podaci su u šemi `bzr`, a projekat se deli sa aplikacijom za nabavku. |
 | `prisustvo-karnet-razvoj` (Adamov) | `ledlwnzvmcetfufzwnki` | Kadrovska evidencija. Aplikacija samo čita pogled `evidencija.v_radnici_kadrovska` preko `kadrovskaClient`. |
 
+**Odakle dolaze podaci o zaposlenima (provereno 18.12.2026.):** sve je uživo iz Adamove baze, BZR nema svoju kopiju.
+- Lista (ime, radno mesto, radna jedinica, aktivan, JMBG…): `evidencija.v_radnici_kadrovska` nad tabelom `evidencija.radnici`, preko `kadrovskaClient`.
+- Šifra radnog mesta, rizik i semafor (pa i Obrazac 6 i Uput): `bzr.v_zaposleni_status_rizika` čita `bzr.bzr_zaposleni`, a to je **strana tabela** (server `adam_radnici_srv` → `evidencija.bzr_zaposleni` u Adamovom projektu), ne kopija.
+- Adamova tabela se puni ručnim uvozom kadrovske iz DBF-a (tabela `evidencija.uvozi`, otprilike na 1–3 nedelje). Novi zaposleni ili promena radnog mesta vide se u BZR tek posle sledećeg uvoza.
+- U SQL Editoru `v_radnici_kadrovska` vraća 0 redova (filter `evidencija.vidi_licne_podatke()`); za brojanje koristiti `evidencija.radnici` direktno.
+
 Korisnik mora da postoji u oba projekta sa istom lozinkom, a u prisustvu mora imati ulogu `administrator` ili `obracun` (`evidencija.osoblje`). Nalozi koji se trenutno koriste: `radosav.djuric@te-enel.rs` i `adam.zivkovic@te-enel.rs`.
 
 ## Pravila rada (od korisnika)
