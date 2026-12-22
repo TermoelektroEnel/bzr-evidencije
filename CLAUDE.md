@@ -45,6 +45,7 @@ Korisnik mora da postoji u oba projekta sa istom lozinkom, a u prisustvu mora im
 5. Oznaka i crven semafor kad je zaposleni na poslednjem lekarskom pregledu ocenjen kao „nije sposoban“ (PR #5, 2.11.).
 6. Tamni izgled (tamnoplava + signalno žuta) sa prekidačem ☀/🌙 (PR #6, 4.11.). Samo izgled, bez izmene funkcija.
 7. Linkovi na fajlove sa Storage-a (Obrazac 6, izveštaj o lekarskom pregledu, stručni nalaz opreme) prave svež signed URL tek na klik (`storageLinkHtml` + globalni klik na `a.storage-link`), 18.12. Ranije su pravljeni pri prikazu liste i posle 5 minuta davali „InvalidJWT: exp claim timestamp check failed“. Nove linkove na Storage praviti isto tako. Obrazac 6 se na klik preuzima pod sačuvanim imenom (`naziv_fajla`, npr. Obrazac6_JOVIĆ_ALEKSA_2026-12-18.pdf) preko blob-a i `a.download`, jer je u Storage-u pod brojem (18.12.).
+8. Ručna izmena radnog mesta u detaljima zaposlenog, samo u BZR evidenciji (22.12.): tabela `bzr.radno_mesto_override`, izbor iz kataloga. App sada čita nove poglede `v_zaposleni_radno_mesto` i `v_rizik_status_radno_mesto` (SQL: `radno_mesto_override_migracija.sql`); stari `v_zaposleni_status_rizika` i `v_rizik_status` nisu menjani i ne znaju za ručno radno mesto. Izmenu pravila semafora raditi u novom pogledu.
 
 ## Otvoreno
 

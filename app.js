@@ -42,6 +42,10 @@ const els = {
   backToList: document.getElementById('back-to-list'),
   detailIme: document.getElementById('detail-ime'),
   detailMeta: document.getElementById('detail-meta'),
+  radnoMestoSelect: document.getElementById('radno-mesto-select'),
+  radnoMestoSaveBtn: document.getElementById('radno-mesto-save-btn'),
+  radnoMestoError: document.getElementById('radno-mesto-error'),
+  radnoMestoSavedMsg: document.getElementById('radno-mesto-saved-msg'),
   pregrediList: document.getElementById('pregledi-list'),
   noviPregledForm: document.getElementById('novi-pregled-form'),
   pregledError: document.getElementById('pregled-error'),
@@ -461,7 +465,7 @@ els.logoutBtn.addEventListener('click', async () => {
 async function loadZaposleni() {
   const { data, error } = await supabaseClient
     .schema('bzr')
-    .from('v_zaposleni_status_rizika')
+    .from('v_zaposleni_radno_mesto')
     .select('*')
     .order('prezime_ime', { ascending: true });
 
@@ -476,7 +480,7 @@ async function loadZaposleni() {
 // ---------- KADROVSKA (v_radnici_kadrovska, drugi Supabase projekat) ----------
 
 let kadrovskaCache = [];
-// mat_br -> red iz bzr.v_rizik_status (Rizik i Semafor se računaju u bazi, ne ovde)
+// mat_br -> red iz bzr.v_rizik_status_radno_mesto (Rizik i Semafor se računaju u bazi, ne ovde)
 let rizikPoMatBr = new Map();
 // mat_br -> red iz bzr.v_obrazac6_status (Semafor za Obrazac 6, isto računat u bazi)
 let obrazac6PoMatBr = new Map();
@@ -524,8 +528,8 @@ async function loadKadrovska() {
       .order('prezime_ime', { ascending: true }),
     supabaseClient
       .schema('bzr')
-      .from('v_rizik_status')
-      .select('mat_br, sifra_radnog_mesta, povecan_rizik, povecan_rizik_po_aktu, rizik_rucno, rizik_napomena, semafor, semafor_opis'),
+      .from('v_rizik_status_radno_mesto')
+      .select('mat_br, sifra_radnog_mesta, radno_mesto_rucno, povecan_rizik, povecan_rizik_po_aktu, rizik_rucno, rizik_napomena, semafor, semafor_opis'),
     supabaseClient
       .schema('bzr')
       .from('v_obrazac6_status')
@@ -563,7 +567,12 @@ async function loadKadrovska() {
   (pregledi.data || []).forEach((p) => {
     if (!poslednjiPregledPoMatBr.has(p.mat_br)) poslednjiPregledPoMatBr.set(p.mat_br, p);
   });
-  kadrovskaCache = kadrovska.data || [];
+  // Ručno izabrano radno mesto (bzr.radno_mesto_override) važi samo u BZR evidenciji i
+  // ima prednost nad kadrovskom; original ostaje u radno_mesto_kadrovska.
+  kadrovskaCache = (kadrovska.data || []).map((r) => {
+    const rucno = (rizikPoMatBr.get(r.mat_br) || {}).radno_mesto_rucno || null;
+    return { ...r, radno_mesto: rucno || r.radno_mesto, radno_mesto_kadrovska: r.radno_mesto, radno_mesto_rucno: rucno };
+  });
   if (kadrovskaCache.length === 0) {
     kadrovskaEls.info.textContent =
       'Kadrovska evidencija je prazna za ovaj nalog (vidljiva je samo korisnicima sa ulogom administrator ili obracun).';
@@ -636,7 +645,7 @@ function applyKadrovskaFilter() {
         <td class="col-check"><input type="checkbox" class="kadrovska-check" data-mat-br="${escapeAttr(r.mat_br)}"${kadrovskaIzabrani.has(r.mat_br) ? ' checked' : ''} /></td>
         <td>${escapeHtml(r.mat_br)}</td>
         <td class="col-ime">${dotHtml}${escapeHtml(r.prezime_ime)}${nesposobanHtml}</td>
-        <td>${escapeHtml(r.radno_mesto)}</td>
+        <td>${escapeHtml(r.radno_mesto)}${r.radno_mesto_rucno ? ` <span class="badge" title="U kadrovskoj: ${escapeAttr(r.radno_mesto_kadrovska || '—')}">ručno</span>` : ''}</td>
         <td>${escapeHtml(r.radna_jedinica)}</td>
         <td>${rizikCell}</td>
         <td>${semaforCell}</td>
@@ -906,6 +915,8 @@ function kadrovskaUZaposlenog(matBr) {
     mat_br: r.mat_br,
     prezime_ime: r.prezime_ime,
     radno_mesto: r.radno_mesto,
+    radno_mesto_kadrovska: r.radno_mesto_kadrovska,
+    radno_mesto_rucno: r.radno_mesto_rucno,
     radna_jedinica: r.radna_jedinica,
     aktivan: r.aktivan,
     // Za pre-fill Uputa
@@ -1037,19 +1048,105 @@ async function openKadrovskaDetail(matBr) {
   await prikaziDetalj(matBr);
 }
 
+function prikaziZaglavljeDetalja(z) {
+  els.detailIme.textContent = z.prezime_ime;
+  const rizikBadge = z.povecan_rizik
+    ? ' · <span class="badge badge-risk">povećan rizik</span>'
+    : '';
+  const rucno = z.radno_mesto_rucno
+    ? ` <span class="badge">ručno</span> (u kadrovskoj: ${escapeHtml(z.radno_mesto_kadrovska || '—')})`
+    : '';
+  els.detailMeta.innerHTML =
+    `Mat. br. ${escapeHtml(z.mat_br)} · ${escapeHtml(z.radno_mesto || '—')}${rucno} · ${escapeHtml(z.radna_jedinica || '—')}${rizikBadge}`;
+}
+
+// Posle čuvanja ručnog radnog mesta ili rizika: ponovo učitaj liste i osveži panel,
+// osim ako je korisnik u međuvremenu otvorio drugog zaposlenog.
+async function osveziDetaljPosleCuvanja(matBr) {
+  await Promise.all([loadZaposleni(), loadKadrovska()]);
+  if (!trenutniZaposleni || trenutniZaposleni.mat_br !== matBr) return;
+  const z = nadjiZaposlenog(matBr);
+  if (!z) return;
+  trenutniZaposleni = z;
+  prikaziZaglavljeDetalja(z);
+  prikaziRizikStatus(z);
+  await prikaziIzborRadnogMesta(z);
+}
+
+// ---------- RADNO MESTO (ručna izmena, samo u BZR evidenciji) ----------
+
+// Padajuća lista: "iz kadrovske" + aktivna radna mesta iz kataloga. Bira se iz kataloga
+// (a ne slobodan tekst) jer šifra određuje rizik i sadržaj Obrasca 6 i Uputa.
+async function prikaziIzborRadnogMesta(z) {
+  els.radnoMestoError.classList.add('hidden');
+  els.radnoMestoSavedMsg.classList.add('hidden');
+  els.radnoMestoSelect.innerHTML = '';
+  els.radnoMestoSaveBtn.disabled = true;
+
+  const { data, error } = await supabaseClient
+    .schema('bzr')
+    .from('radna_mesta_rizik')
+    .select('sifra_radnog_mesta, naziv')
+    .eq('aktivan', true)
+    .order('naziv', { ascending: true });
+
+  if (!trenutniZaposleni || trenutniZaposleni.mat_br !== z.mat_br) return;
+  if (error) {
+    els.radnoMestoError.textContent = 'Greška pri učitavanju kataloga radnih mesta: ' + error.message;
+    els.radnoMestoError.classList.remove('hidden');
+    return;
+  }
+
+  const izabrana = z.radno_mesto_rucno ? z.sifra_radnog_mesta : '';
+  const lista = (data || []).map((r) => ({ sifra: r.sifra_radnog_mesta, naziv: r.naziv || r.sifra_radnog_mesta }));
+  // Ranije izabrano mesto koje više nije aktivno u katalogu i dalje mora da se vidi
+  if (izabrana && !lista.some((r) => r.sifra === izabrana)) {
+    lista.unshift({ sifra: izabrana, naziv: z.radno_mesto_rucno });
+  }
+
+  els.radnoMestoSelect.append(new Option(`Iz kadrovske: ${z.radno_mesto_kadrovska || '—'}`, ''));
+  lista.forEach((r) => {
+    const o = new Option(`${r.naziv} (šifra ${r.sifra})`, r.sifra);
+    o.dataset.naziv = r.naziv;
+    els.radnoMestoSelect.append(o);
+  });
+  els.radnoMestoSelect.value = izabrana;
+  els.radnoMestoSaveBtn.disabled = false;
+}
+
+els.radnoMestoSaveBtn.addEventListener('click', async () => {
+  if (!trenutniZaposleni) return;
+  els.radnoMestoError.classList.add('hidden');
+  els.radnoMestoSavedMsg.classList.add('hidden');
+
+  const matBr = trenutniZaposleni.mat_br;
+  const opcija = els.radnoMestoSelect.selectedOptions[0];
+  if (!opcija) return;
+
+  els.radnoMestoSaveBtn.disabled = true;
+  const tabela = supabaseClient.schema('bzr').from('radno_mesto_override');
+  const { error } = opcija.value === ''
+    ? await tabela.delete().eq('mat_br', matBr) // nazad na radno mesto iz kadrovske
+    : await tabela.upsert({ mat_br: matBr, sifra_radnog_mesta: opcija.value, radno_mesto: opcija.dataset.naziv });
+  els.radnoMestoSaveBtn.disabled = false;
+
+  if (error) {
+    els.radnoMestoError.textContent = 'Greška pri čuvanju: ' + error.message;
+    els.radnoMestoError.classList.remove('hidden');
+    return;
+  }
+
+  await osveziDetaljPosleCuvanja(matBr);
+  if (trenutniZaposleni && trenutniZaposleni.mat_br === matBr) els.radnoMestoSavedMsg.classList.remove('hidden');
+});
+
 async function prikaziDetalj(matBr) {
   trenutniZaposleni = nadjiZaposlenog(matBr);
   if (!trenutniZaposleni) return;
 
-  els.detailIme.textContent = trenutniZaposleni.prezime_ime;
-  const rizikBadge = trenutniZaposleni.povecan_rizik
-    ? ' · <span class="badge badge-risk">povećan rizik</span>'
-    : '';
-  els.detailMeta.innerHTML =
-    `Mat. br. ${trenutniZaposleni.mat_br} · ${trenutniZaposleni.radno_mesto || '—'} · ${trenutniZaposleni.radna_jedinica || '—'}${rizikBadge}`;
-
+  prikaziZaglavljeDetalja(trenutniZaposleni);
   prikaziRizikStatus(trenutniZaposleni);
-  await ucitajLicnePodatkeZaUput(matBr);
+  await Promise.all([ucitajLicnePodatkeZaUput(matBr), prikaziIzborRadnogMesta(trenutniZaposleni)]);
 
   showView(els.detailView);
   await loadPregledi(matBr);
@@ -1190,17 +1287,7 @@ els.rizikSaveBtn.addEventListener('click', async () => {
   }
 
   els.rizikSavedMsg.classList.remove('hidden');
-  await Promise.all([loadZaposleni(), loadKadrovska()]);
-  trenutniZaposleni = nadjiZaposlenog(matBr);
-  if (trenutniZaposleni) {
-    els.detailIme.textContent = trenutniZaposleni.prezime_ime;
-    const rizikBadge = trenutniZaposleni.povecan_rizik
-      ? ' · <span class="badge badge-risk">povećan rizik</span>'
-      : '';
-    els.detailMeta.innerHTML =
-      `Mat. br. ${trenutniZaposleni.mat_br} · ${trenutniZaposleni.radno_mesto || '—'} · ${trenutniZaposleni.radna_jedinica || '—'}${rizikBadge}`;
-    prikaziRizikStatus(trenutniZaposleni);
-  }
+  await osveziDetaljPosleCuvanja(matBr);
 });
 
 // ---------- OBRAZAC 6 (generisanje .docx iz stvarnih podataka) ----------

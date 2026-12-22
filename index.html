@@ -129,6 +129,14 @@
       <h2 id="detail-ime"></h2>
       <p class="info-msg" id="detail-meta"></p>
 
+      <h3>Radno mesto</h3>
+      <label for="radno-mesto-select">Radno mesto u BZR evidenciji</label>
+      <select id="radno-mesto-select"></select>
+      <p class="info-msg">Izmena važi samo u BZR evidenciji, kadrovska se ne menja. Prema izabranom radnom mestu se određuju rizik i sadržaj Obrasca 1, Obrasca 6 i Uputa. Ako radnog mesta nema na spisku, dodaj ga u „Katalog radnih mesta“.</p>
+      <button type="button" class="primary" id="radno-mesto-save-btn">Sačuvaj radno mesto</button>
+      <div class="error-msg hidden" id="radno-mesto-error"></div>
+      <div class="info-msg hidden" id="radno-mesto-saved-msg">Sačuvano.</div>
+
       <h3>Status radnog mesta (povećan rizik)</h3>
       <div class="rizik-po-aktu-box" id="rizik-po-aktu-info"></div>
       <label for="rizik-override-select">Stvarni status ovog zaposlenog</label>
@@ -535,6 +543,6 @@
 </main>
 
 <script src="config.js"></script>
-<script src="app.js?v=20261016n"></script>
+<script src="app.js?v=20261222a"></script>
 </body>
 </html>
