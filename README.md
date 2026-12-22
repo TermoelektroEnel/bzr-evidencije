@@ -54,6 +54,7 @@ Lični podaci za Uput:
 - [x] Lista zaposlenih "Kadrovska evidencija" čita direktno `v_radnici_kadrovska` (zamenila je staru tabelu Zaposleni); isti filteri, klik na zaposlenog otvara detalje, Obrazac 1 iz istih podataka
 - [x] Rizik i Semafor se računaju u bazi (`bzr.v_rizik_status`), ne u browseru — provereno da daju isti rezultat kao ranija tabela Zaposleni za svih 82 zaposlenih
 - [x] JMBG, datum rođenja i ime oca za Uput dolaze iz `v_radnici_kadrovska` (bez posebnog uvoza)
+- [x] Ručna izmena radnog mesta po zaposlenom, samo u BZR evidenciji (tabela `radno_mesto_override`, SQL u `radno_mesto_override_migracija.sql`) — određuje i rizik i sadržaj Obrasca 1, Obrasca 6 i Uputa; podrazumevano važi radno mesto iz kadrovske
 - [x] Ručni izuzetak od statusa "povećan rizik" po zaposlenom (tabela `rizik_override`) — za slučajeve kad neko po Aktu radi na mestu sa povećanim rizikom, ali trenutno (npr. zdravstveni razlozi) ne obavlja te poslove
 - [x] Portal navigacija (Zaposleni / Oprema za rad / Povrede na radu)
 - [x] Obrazac 6 — generisanje .docx iz stvarnih podataka o zaposlenom i katalogu radnih mesta
